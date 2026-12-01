@@ -7,7 +7,7 @@ import pandas as pd
 import base64
 from pathlib import Path
 
-st.set_page_config(page_title='통계 단위 변환기', page_icon='🎄', layout='wide')
+st.set_page_config(page_title='통계딱맞춤', page_icon='🎄', layout='wide')
 
 st.html("""
 <style>
@@ -145,7 +145,7 @@ st.html("""
   }
 </style>
 <div class="christmas-header">
-  <div class="brand"><span class="brand-badge">🎄</span><span>통계 단위 변환기</span></div>
+  <div class="brand"><span class="brand-badge">🎄</span><span>통계딱맞춤 <small style="color:#7a806f;font-size:12px;font-weight:700">(단위 자동 변환! 노가다Zero!)</small></span></div>
   <div style="text-align:right;color:#315846;font-family:'Pretendard','Malgun Gothic',sans-serif;font-size:15px;font-weight:750;line-height:1.45">
     바이브코딩페스타 제출물<br><span style="color:#7a806f;font-size:13px;font-weight:650">행정안전부 서혜정</span>
   </div>
