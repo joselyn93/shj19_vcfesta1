@@ -1,0 +1,22 @@
+[browser]
+gatherUsageStats = false
+
+[server]
+address = "127.0.0.1"
+headless = true
+
+[theme]
+base = "light"
+primaryColor = "#BA3A43"
+backgroundColor = "#FFFDF8"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#315846"
+font = "sans-serif"
+linkColor = "#176B4D"
+borderColor = "#E6DCC9"
+baseRadius = "16px"
+buttonRadius = "12px"
+headingFontWeights = [800, 700, 700, 600, 600, 600]
+dataframeBorderColor = "#E8DFCD"
+dataframeHeaderBackgroundColor = "#EFF7F2"
+dataframeHeaderTextColor = "#315846"
