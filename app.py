@@ -37,7 +37,7 @@ st.html("""
   }
   .brand {
     display:flex; align-items:center; gap:10px;
-    color:#315846; font-size:21px; font-weight:800;
+    color:#315846; font-size:30px; font-weight:800;
   }
   .brand-badge {
     width:42px; height:42px; border-radius:50%;
@@ -122,6 +122,8 @@ st.html("""
   h2, h3 { color:#315846; }
   .warm-caption { color:#8a7c64; }
   @media (max-width:800px) {
+    .brand { font-size:24px; }
+    .brand small { font-size:13px !important; }
     .hero-card-inner { grid-template-columns:1fr; }
     .character-image { height:220px; }
     .hero-copy { padding:30px 26px 10px; }
@@ -145,7 +147,7 @@ st.html("""
   }
 </style>
 <div class="christmas-header">
-  <div class="brand"><span class="brand-badge">🎄</span><span>통계딱맞춤 <small style="color:#7a806f;font-size:12px;font-weight:700">(단위 자동 변환! 노가다Zero!)</small></span></div>
+  <div class="brand"><span class="brand-badge">🎄</span><span>통계딱맞춤 <small style="color:#7a806f;font-size:15px;font-weight:700">(단위 자동 변환! 노가다Zero!)</small></span></div>
   <div style="text-align:right;color:#315846;font-family:'Pretendard','Malgun Gothic',sans-serif;font-size:15px;font-weight:750;line-height:1.45">
     바이브코딩페스타 제출물<br><span style="color:#7a806f;font-size:13px;font-weight:650">행정안전부 서혜정</span>
   </div>
