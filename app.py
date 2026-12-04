@@ -2,10 +2,18 @@ import streamlit as st
 from io import BytesIO
 from openpyxl import load_workbook
 from openpyxl.utils.cell import range_boundaries
-from engine import detect, convert, unit_marker_candidates, UNIT_FACTORS_BY_CATEGORY
+from engine import detect, convert, UNIT_FACTORS_BY_CATEGORY
 import pandas as pd
 import base64
 from pathlib import Path
+
+
+def unit_marker_candidates(ws):
+  return [
+    cell for row in ws.iter_rows() for cell in row
+    if isinstance(cell.value, str) and '단위' in cell.value
+  ]
+
 
 st.set_page_config(page_title='통계딱맞춤', page_icon='🎄', layout='wide')
 
