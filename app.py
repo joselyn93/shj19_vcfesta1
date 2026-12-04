@@ -2,7 +2,7 @@ import streamlit as st
 from io import BytesIO
 from openpyxl import load_workbook
 from openpyxl.utils.cell import range_boundaries
-from engine import detect, convert
+from engine import detect, convert, unit_marker_candidates, UNIT_FACTORS_BY_CATEGORY
 import pandas as pd
 import base64
 from pathlib import Path
@@ -11,7 +11,6 @@ st.set_page_config(page_title='통계딱맞춤', page_icon='🎄', layout='wide'
 
 st.html("""
 <style>
-  @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css');
   :root { --pine:#176b4d; --red:#ba3a43; --cream:#fffaf3; --gold:#d5a84b; }
   html, body, [class*="css"] { font-family:'Pretendard', 'Malgun Gothic', sans-serif !important; }
   [data-testid="stAppViewContainer"] {
@@ -196,23 +195,36 @@ if f:
         st.error(str(e)); st.stop()
 
     st.markdown('<div class="step-heading"><span class="step-number">1</span><h3 style="margin:0">단위와 소수점 설정</h3></div>', unsafe_allow_html=True)
-    unit_a, unit_b, unit_c = st.columns(3)
+    unit_category, unit_a, unit_b, unit_c = st.columns(4)
+    categories = list(UNIT_FACTORS_BY_CATEGORY)
+    category = unit_category.selectbox('단위 구분', categories, key='unit_category')
+    units = list(UNIT_FACTORS_BY_CATEGORY[category])
+    default_units = {
+      '금액': ('천원', '억원'),
+      '길이': ('미터 (m)', '킬로미터 (km)'),
+      '넓이': ('제곱미터 (m²)', '평'),
+      '무게': ('킬로그램 (kg)', '톤 (t)'),
+      '부피': ('리터 (L)', '세제곱미터 (m³)'),
+    }
+    default_source, default_target = default_units[category]
     source_unit = unit_a.selectbox(
         '원본 단위',
-        ['원', '천원', '만원', '백만원', '억원', '조원'],
-        index=1,
+      units,
+      index=units.index(default_source),
+      key=f'source_unit_{category}',
         help='엑셀 숫자에 이미 적용된 단위를 선택합니다.',
     )
     target_unit = unit_b.selectbox(
         '변환할 단위',
-        ['원', '천원', '만원', '백만원', '억원', '조원'],
-        index=4,
+      units,
+      index=units.index(default_target),
+      key=f'target_unit_{category}',
         help='엑셀 숫자를 변환하여 저장할 단위를 선택합니다.',
     )
     digits = unit_c.selectbox(
         '소수점 자릿수',
         [0,1,2,3],
-        help='결과 단위로 표시할 소수점 자리 수입니다. 천원→억원 변환과는 별개의 설정입니다.',
+        help='변환 결과에 표시할 소수점 자리 수입니다.',
     )
 
     if source_unit == target_unit:
@@ -220,56 +232,70 @@ if f:
         st.stop()
 
     st.markdown('<div class="step-heading"><span class="step-number">2</span><h3 style="margin:0">변환할 데이터 범위 선택</h3></div>', unsafe_allow_html=True)
-    st.caption('예: 엑셀에서 변환할 숫자가 B3부터 D6까지라면 범위는 `B3:D6`입니다. 합계 행·열이 없으면 합계 보정을 선택하지 않아도 됩니다.')
+    with st.container(border=True):
+        st.markdown('- 엑셀에서 변환할 숫자가 B3부터 D6까지라면 기본 변환 범위는 `B3:D6`입니다.')
+        st.info(
+            '**행/열 전체 합계 표현 작성 방법**\n\n'
+            '- B열이 C열과 D열의 합계: `B=C+D`  \n'
+            '- B열이 C열부터 E열까지의 합계: `B=C:E`  \n'
+            '- B열이 C열과 E열부터 G열까지의 합계: `B=C+E:G`  \n'
+            '- 행도 같은 방식으로 입력합니다. 예: `9=5+10`'
+        )
+        st.markdown('- 합계 행/열이 없으면 합계 보정을 입력하지 않아도 됩니다.')
+        st.markdown('- **합계 행/열이 여러 개라면** 추가 소계 또는 전체 합계 관계에 개수 제한 없이 작성하시면 됩니다.')
+        st.markdown('- 수식(SUM 등)이 포함된 셀은 자동 탐지되지 않습니다. 변환이 필요하면 기본 변환 범위에 직접 추가하셔야 합니다.')
 
     specs = []
     for name in wb.sheetnames:
         ws = wb[name]
-        candidates = detect(ws)
+        with st.spinner(f'{name} 시트의 숫자 영역을 자동 탐지하는 중입니다...'):
+            candidates = detect(ws)
         with st.expander(name, expanded=bool(candidates)):
             st.caption('엑셀 시트의 숫자 영역을 아래 범위에서 확인하거나 직접 입력하세요.')
             if candidates:
                 st.success(f'자동 탐지된 숫자 영역: {", ".join(candidates)}')
             else:
                 st.info('자동 탐지 후보가 없습니다. 예: B3:D6 처럼 시작 셀과 끝 셀을 입력하세요.')
+            st.caption('수식(SUM 등)이 포함된 셀은 자동 탐지되지 않습니다. 변환이 필요하면 기본 변환 범위에 직접 추가하셔야 합니다.')
 
-            unit_cells = [
-                c.coordinate for row in ws.iter_rows() for c in row
-                if isinstance(c.value, str) and (source_unit in c.value or '단위' in c.value)
-            ]
+            unit_cells = unit_marker_candidates(ws)
+            unit_label = '단위 표기 위치 (선택)'
             if unit_cells:
-                st.caption('단위 표기 후보: ' + ', '.join(unit_cells))
+              unit_candidates = ', '.join(
+                f'{cell.coordinate} ({cell.value})' for cell in unit_cells
+              )
+              unit_label += f' / :red[후보: {unit_candidates}]'
 
             count = st.number_input('추가 변환 영역 개수', 0, 20,
                                     1, key=name+'count',
                                     help='일반적으로 이 시트의 전체 숫자 표는 범위 1개로 선택합니다. 서로 다른 독립 표가 있을 때만 개수를 늘리세요.')
             for i in range(count):
                 a, b = st.columns(2)
-                area_label = '기본 변환 범위' if i == 0 else f'추가 변환 범위 {i}'
+                area_label = '기본 변환 범위 (필수)' if i == 0 else f'추가 변환 범위 {i} (선택)'
                 area = a.text_input(area_label,
                                     candidates[0] if candidates else '',
                                     key=f'{name}{i}area',
-                                    help='시트의 전체 숫자 표를 한 번에 선택합니다. 합계와 소계도 이 범위 안에 포함해 주세요.')
-                unit = b.text_input('단위 표기 위치 (선택)', key=f'{name}{i}unit',
-                                    help='예: A1 또는 B2. 단위 표기를 함께 변경할 때만 입력하세요.')
+                                    help='시트의 전체 숫자 표를 한 번에 선택합니다. 합계와 소계도 이 범위 안에 포함해 주세요. 셀 주소는 대소문자 구분 없이 입력할 수 있습니다.')
+                unit = b.text_input(unit_label, key=f'{name}{i}unit',
+                                    help='예: A1 또는 B2. 단위 표기를 함께 변경할 때만 입력하세요. 단위 영문 표기는 대소문자 구분 없이 인식합니다.')
 
                 st.markdown('**합계·소계 자연어 입력**')
                 a1, b1 = st.columns(2)
                 vertical_pattern = a1.text_input(
-                    '열 전체 합계 표현', key=f'{name}{i}vpattern',
-                    placeholder='B열 = D열+E열+F열',
-                    help='선택 범위의 모든 행에서 지정 열의 합계 관계를 적용합니다.',
+                  '열 전체 합계 표현 (선택)', key=f'{name}{i}vpattern',
+                  placeholder='B=C+H / B=C:H / B=C+H:N',
+                  help='대소문자 구분 없이 입력할 수 있습니다. 열·행 뒤의 "열", "행"은 생략 가능하며, +는 떨어진 항목, :는 연속 범위입니다. 예: B=C+H / B=C:H / B=C+H:N',
                 )
                 horizontal_pattern = b1.text_input(
-                    '행 전체 합계 표현', key=f'{name}{i}hpattern',
-                    placeholder='9행 = 8행+10행:25행',
-                    help='단일 행과 행 범위를 + 또는 ,로 함께 지정할 수 있습니다. 예: 9행 = 8행+10행:25행',
+                  '행 전체 합계 표현 (선택)', key=f'{name}{i}hpattern',
+                  placeholder='9=5+10 / 9=5:10 / 9=5+10:15',
+                  help='대소문자 구분 없이 입력할 수 있습니다. 행 뒤의 "행"은 생략 가능하며, +는 떨어진 항목, :는 연속 범위입니다. 예: 9=5+10 / 9=5:10 / 9=5+10:15',
                 )
                 constraint_lines = st.text_area(
-                    '추가 소계 또는 전체 합계 관계',
+                  '추가 소계 또는 전체 합계 관계 (선택)',
                     key=f'{name}{i}constraints', height=100,
-                    placeholder='B4 = C4:F4\nB5 = C5:F5',
-                    help='위 패턴에 포함되지 않는 특별한 소계나 교차 합계를 줄마다 입력합니다.',
+                    placeholder='B4=C4:F4\nD=A+B\n5=1+2',
+                    help='대소문자 구분 없이 입력할 수 있습니다. 추가 소계나 전체 합계 관계를 줄마다 개수 제한 없이 입력합니다.',
                 )
 
                 if area:
@@ -283,7 +309,7 @@ if f:
                     compact_text='\n'.join([x for x in (vertical_pattern,horizontal_pattern,constraint_lines) if x.strip()])
                     specs.append((name, area, unit, bool(compact_text.strip()), '', '', '', compact_text))
 
-    signature = (data, tuple(specs), digits, source_unit, target_unit)
+    signature = (data, tuple(specs), digits, category, source_unit, target_unit)
     if st.session_state.get('signature') != signature:
         st.session_state.pop('result', None)
         st.session_state['signature'] = signature
@@ -291,15 +317,15 @@ if f:
     st.markdown('<div class="step-heading"><span class="step-number">3</span><h3 style="margin:0">변환 실행</h3></div>', unsafe_allow_html=True)
     if st.button('선택한 범위 변환 및 검증', type='primary', disabled=(not specs or source_unit == target_unit), help='범위 미리보기를 확인한 뒤 실행하세요.'):
         try:
-            review, records = convert(data, specs, digits, target=target_unit, source=source_unit)
-            clean, _ = convert(data, specs, digits, target=target_unit, source=source_unit, review=False)
-            st.session_state['result'] = (review, clean, records, source_unit, target_unit)
+            review, records = convert(data, specs, digits, target=target_unit, source=source_unit, category=category)
+            clean, _ = convert(data, specs, digits, target=target_unit, source=source_unit, category=category, review=False)
+            st.session_state['result'] = (review, clean, records, category, source_unit, target_unit)
         except Exception as e:
             st.session_state.pop('result', None)
             st.error(str(e))
 
     if 'result' in st.session_state:
-        review, clean, records, source_unit, target_unit = st.session_state['result']
+        review, clean, records, category, source_unit, target_unit = st.session_state['result']
         df = pd.DataFrame(records, columns=['시트','셀',f'원본({source_unit})',f'환산값({target_unit})','일반 반올림',f'최종({target_unit})','조정량','사유'])
         a, b, c = st.columns(3)
         a.metric('변환 셀', len(df))
